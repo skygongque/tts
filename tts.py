@@ -23,24 +23,11 @@ def parseArgs():
     args = parser.parse_args()
     return args
 
-# Fix the time to match Americanisms
-def hr_cr(hr):
-    corrected = (hr - 1) % 24
-    return str(corrected)
-
-# Add zeros in the right places i.e 22:1:5 -> 22:01:05
-def fr(input_string):
-    corr = ''
-    i = 2 - len(input_string)
-    while (i > 0):
-        corr += '0'
-        i -= 1
-    return corr + input_string
-
-# Generate X-Timestamp all correctly formatted
+# Generate X-Timestamp, JS-style date string (same as edge-tts protocol.date_to_string)
 def getXTime():
-    now = datetime.now()
-    return fr(str(now.year)) + '-' + fr(str(now.month)) + '-' + fr(str(now.day)) + 'T' + fr(hr_cr(int(now.hour))) + ':' + fr(str(now.minute)) + ':' + fr(str(now.second)) + '.' + str(now.microsecond)[:3] + 'Z'
+    return time.strftime(
+        "%a %b %d %Y %H:%M:%S GMT+0000 (Coordinated Universal Time)", time.gmtime()
+    )
 
 # Async function for actually communicating with the websocket
 async def transferMsTTSData(SSML_text, outputPath):
@@ -55,19 +42,22 @@ async def transferMsTTSData(SSML_text, outputPath):
         + "readaloud/edge/v1?TrustedClientToken="
         + TRUSTED_CLIENT_TOKEN
     )
-    CHROMIUM_FULL_VERSION = "130.0.2849.68"
+    CHROMIUM_FULL_VERSION = "143.0.3650.75"
     CHROMIUM_MAJOR_VERSION = CHROMIUM_FULL_VERSION.split(".", maxsplit=1)[0]
-    SEC_MS_GEC_VERSION = f"1-{CHROMIUM_FULL_VERSION}"
-    User_Agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
-    f" (KHTML, like Gecko) Chrome/{CHROMIUM_MAJOR_VERSION}.0.0.0 Safari/537.36"
-    f" Edg/{CHROMIUM_MAJOR_VERSION}.0.0.0"
-    endpoint2 = f"{WSS_URL}&Sec-MS-GEC={DRM.generate_sec_ms_gec()}&Sec-MS-GEC-Version={SEC_MS_GEC_VERSION}&ConnectionId={req_id}"
+    SEC_MS_GEC_VERSION = f"2-{CHROMIUM_FULL_VERSION}"  # 1- -> 2-
+    User_Agent = (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+        f" (KHTML, like Gecko) Chrome/{CHROMIUM_MAJOR_VERSION}.0.0.0 Safari/537.36"
+        f" Edg/{CHROMIUM_MAJOR_VERSION}.0.0.0"
+    )
+    endpoint2 = f"{WSS_URL}&ConnectionId={req_id}&Sec-MS-GEC={DRM.generate_sec_ms_gec()}&Sec-MS-GEC-Version={SEC_MS_GEC_VERSION}"
     async with websockets.connect(endpoint2,extra_headers={
         "Pragma": "no-cache",
         "Cache-Control": "no-cache",
         "Origin": "chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold",
-        "Accept-Encoding": "gzip, deflate, br",
+        "Accept-Encoding": "gzip, deflate, br, zstd",
         "Accept-Language": "en-US,en;q=0.9",
+        "Cookie": f"muid={DRM.generate_muid()};",  # 新增: edge-tts 现在会带 muid cookie
         "User-Agent": User_Agent}) as websocket:
         message_1 = (
                     f"X-Timestamp:{getXTime()}\r\n"
